@@ -1,6 +1,6 @@
 :root {
-  --font-size: clamp(14px, 0.45vi + 12.42px, 26px);
-  --line-height: clamp(26px, 0.72vi + 22.75px, 48px);
+  --font-size: clamp(16.5px, 0.22vi + 15.6px, 26px);
+  --line-height: clamp(29px, 0.45vi + 27.2px, 48px);
 
   --text-column: 20rlh;
   --text-column-wider: 22rlh;
