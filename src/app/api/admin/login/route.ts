@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   createSessionToken,
+  isValidPasswordHashFormat,
   SESSION_COOKIE_NAME,
   SESSION_MAX_AGE_SECONDS,
   verifyAdminPassword,
@@ -17,6 +18,16 @@ export async function POST(request: Request) {
   if (missing.length > 0) {
     return NextResponse.json(
       { error: `Missing runtime secret(s): ${missing.join(", ")}. Add them under Worker Settings → Variables and Secrets (not Build variables).` },
+      { status: 500 }
+    );
+  }
+
+  if (!isValidPasswordHashFormat(env.ADMIN_PASSWORD_HASH)) {
+    return NextResponse.json(
+      {
+        error:
+          "ADMIN_PASSWORD_HASH has an invalid format. Generate it with `npm run hash:password -- 'your-passphrase'` and paste the full `pbkdf2_sha256$100000$...` string interactively via `npx wrangler secret put ADMIN_PASSWORD_HASH`.",
+      },
       { status: 500 }
     );
   }

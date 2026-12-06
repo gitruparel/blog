@@ -25,6 +25,15 @@ function constantTimeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+export function isValidPasswordHashFormat(storedHash: string | undefined): boolean {
+  if (!storedHash) return false;
+  const cleaned = storedHash.trim().replace(/^["']|["']$/g, "");
+  const parts = cleaned.split("$");
+  if (parts.length !== 4 || parts[0] !== "pbkdf2_sha256") return false;
+  const iterations = Number(parts[1]);
+  return Number.isFinite(iterations) && iterations >= 10_000 && parts[2].length >= 16 && parts[3].length === 64;
+}
+
 /**
  * Verifies a plaintext passphrase against an ADMIN_PASSWORD_HASH stored as:
  * pbkdf2_sha256$<iterations>$<salt_hex>$<hash_hex>
@@ -34,7 +43,8 @@ export async function verifyAdminPassword(
   storedHash: string | undefined
 ): Promise<boolean> {
   if (!password || !storedHash) return false;
-  const parts = storedHash.trim().split("$");
+  const cleaned = storedHash.trim().replace(/^["']|["']$/g, "");
+  const parts = cleaned.split("$");
   if (parts.length !== 4 || parts[0] !== "pbkdf2_sha256") {
     return false;
   }
