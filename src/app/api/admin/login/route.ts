@@ -11,18 +11,20 @@ import { getRuntimeEnv } from "@/lib/env";
 export async function POST(request: Request) {
   const env = await getRuntimeEnv();
 
-  const missing: string[] = [];
-  if (!env.ADMIN_PASSWORD_HASH) missing.push("ADMIN_PASSWORD_HASH");
-  if (!env.SESSION_SECRET) missing.push("SESSION_SECRET");
+  const passwordHash = env.ADMIN_PASSWORD_HASH;
+  const sessionSecret = env.SESSION_SECRET;
 
-  if (missing.length > 0) {
+  if (!passwordHash || !sessionSecret) {
+    const missing: string[] = [];
+    if (!passwordHash) missing.push("ADMIN_PASSWORD_HASH");
+    if (!sessionSecret) missing.push("SESSION_SECRET");
     return NextResponse.json(
       { error: `Missing runtime secret(s): ${missing.join(", ")}. Add them under Worker Settings → Variables and Secrets (not Build variables).` },
       { status: 500 }
     );
   }
 
-  if (!isValidPasswordHashFormat(env.ADMIN_PASSWORD_HASH)) {
+  if (!isValidPasswordHashFormat(passwordHash)) {
     return NextResponse.json(
       {
         error:
@@ -39,12 +41,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
   }
 
-  const valid = await verifyAdminPassword(body.password ?? "", env.ADMIN_PASSWORD_HASH);
+  const valid = await verifyAdminPassword(body.password ?? "", passwordHash);
   if (!valid) {
     return NextResponse.json({ error: "Invalid passphrase." }, { status: 401 });
   }
 
-  const token = await createSessionToken(env.SESSION_SECRET);
+  const token = await createSessionToken(sessionSecret);
   const res = NextResponse.json({ ok: true });
   res.cookies.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
