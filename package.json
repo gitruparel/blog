@@ -1,0 +1,43 @@
+{
+  "name": "swayam-blog",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "cf-typegen": "wrangler types --env-interface CloudflareEnv ./cloudflare-env.d.ts",
+    "migrate:blogger": "tsx scripts/migrate-blogger.ts",
+    "hash:password": "tsx scripts/hash-password.ts",
+    "test": "tsx --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "@opennextjs/cloudflare": "^1.20.20",
+    "gray-matter": "^4.0.3",
+    "next": "^16.4.5",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "rehype-sanitize": "^6.0.0",
+    "rehype-stringify": "^10.0.1",
+    "remark-gfm": "^4.0.1",
+    "remark-parse": "^11.0.0",
+    "remark-rehype": "^11.1.2",
+    "unified": "^11.0.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "cheerio": "^1.0.0",
+    "eslint": "^9.25.0",
+    "eslint-config-next": "^16.4.5",
+    "tsx": "^4.19.4",
+    "turndown": "^7.2.0",
+    "@types/turndown": "^5.0.5",
+    "typescript": "^5.8.3",
+    "wrangler": "^4.148.0"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "swayam-blog",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-03-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "routes": [
+    {
+      "pattern": "swayamruparel.com/blog*",
+      "zone_name": "swayamruparel.com"
+    },
+    {
+      "pattern": "www.swayamruparel.com/blog*",
+      "zone_name": "swayamruparel.com"
+    }
+  ],
+  "vars": {
+    "GITHUB_OWNER": "gitruparel",
+    "GITHUB_REPO": "blog",
+    "GITHUB_BRANCH": "main",
+    "SITE_URL": "https://swayamruparel.com/blog"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "BLOG_CACHE",
+      "id": "871dad0239924fac808bd4bca2c44784"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "swayam-blog-backup",
+      "database_id": "7c6b26e9-7d94-4a62-8003-d5062d8ca642"
+    }
+  ]
+}
