@@ -10,9 +10,13 @@ import { getRuntimeEnv } from "@/lib/env";
 export async function POST(request: Request) {
   const env = await getRuntimeEnv();
 
-  if (!env.ADMIN_PASSWORD_HASH || !env.SESSION_SECRET) {
+  const missing: string[] = [];
+  if (!env.ADMIN_PASSWORD_HASH) missing.push("ADMIN_PASSWORD_HASH");
+  if (!env.SESSION_SECRET) missing.push("SESSION_SECRET");
+
+  if (missing.length > 0) {
     return NextResponse.json(
-      { error: "Admin auth secrets (ADMIN_PASSWORD_HASH / SESSION_SECRET) are not configured." },
+      { error: `Missing runtime secret(s): ${missing.join(", ")}. Add them under Worker Settings → Variables and Secrets (not Build variables).` },
       { status: 500 }
     );
   }
