@@ -1,11 +1,5 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
-export interface KVLike {
-  get(key: string): Promise<string | null>;
-  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
-  delete(key: string): Promise<void>;
-}
-
 export interface D1PreparedStatementLike {
   bind(...values: unknown[]): D1PreparedStatementLike;
   run(): Promise<{ success: boolean; meta?: Record<string, unknown> }>;
@@ -28,7 +22,6 @@ export interface RuntimeEnv {
   GITHUB_WEBHOOK_SECRET?: string;
   SITE_URL: string;
   USE_LOCAL_CONTENT: boolean;
-  BLOG_CACHE?: KVLike;
   DB?: D1Like;
 }
 
@@ -59,7 +52,6 @@ export async function getRuntimeEnv(): Promise<RuntimeEnv> {
     GITHUB_WEBHOOK_SECRET: readString("GITHUB_WEBHOOK_SECRET") || undefined,
     SITE_URL: readString("SITE_URL", "https://swayamruparel.com/blog"),
     USE_LOCAL_CONTENT: readString("USE_LOCAL_CONTENT") === "1",
-    BLOG_CACHE: cfEnv.BLOG_CACHE as KVLike | undefined,
     DB: cfEnv.DB as D1Like | undefined,
   };
 }

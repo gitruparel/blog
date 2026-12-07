@@ -28,12 +28,6 @@
     "GITHUB_BRANCH": "main",
     "SITE_URL": "https://swayamruparel.com/blog"
   },
-  "kv_namespaces": [
-    {
-      "binding": "BLOG_CACHE",
-      "id": "871dad0239924fac808bd4bca2c44784"
-    }
-  ],
   "d1_databases": [
     {
       "binding": "DB",

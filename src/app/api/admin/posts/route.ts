@@ -7,7 +7,7 @@ import { upsertPostInD1 } from "@/lib/d1-backup";
 import { getRuntimeEnv } from "@/lib/env";
 import { putPostToGitHub } from "@/lib/github";
 import { normalizeObsidianMarkdown } from "@/lib/obsidian";
-import { getAllPostSummaries, updateBlogCacheAfterWrite } from "@/lib/posts";
+import { getAllPostSummaries } from "@/lib/posts";
 import type { BlogPost } from "@/lib/types";
 
 export async function GET() {
@@ -74,10 +74,6 @@ export async function POST(request: Request) {
     contentMarkdown: normalized.contentMarkdown,
     rawMarkdown: normalized.rawMarkdown,
   };
-
-  if (storageTarget === "github") {
-    await updateBlogCacheAfterWrite(env, savedPost);
-  }
 
   const d1Status = await upsertPostInD1(env.DB, savedPost);
 

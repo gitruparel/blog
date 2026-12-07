@@ -6,7 +6,7 @@ import { isAuthenticatedRequest } from "@/lib/admin-session";
 import { deletePostInD1 } from "@/lib/d1-backup";
 import { getRuntimeEnv } from "@/lib/env";
 import { deletePostFromGitHub } from "@/lib/github";
-import { getPostBySlug, purgeBlogCache, updateBlogCacheAfterWrite } from "@/lib/posts";
+import { getPostBySlug } from "@/lib/posts";
 
 interface RouteContext {
   params: Promise<{ slug: string }>;
@@ -41,8 +41,6 @@ export async function DELETE(_request: Request, context: RouteContext) {
     }
   } else {
     await deletePostFromGitHub(env, slug);
-    await purgeBlogCache(env, slug);
-    await updateBlogCacheAfterWrite(env);
   }
 
   const d1Status = await deletePostInD1(env.DB, slug);

@@ -3,7 +3,6 @@ import { NextResponse } from "next/server";
 import { syncAllPostsToD1 } from "@/lib/d1-backup";
 import { getRuntimeEnv } from "@/lib/env";
 import { fetchAllPostsFromGitHub } from "@/lib/github";
-import { purgeBlogCache } from "@/lib/posts";
 
 async function verifyGitHubSignature(
   payload: string,
@@ -39,7 +38,6 @@ export async function POST(request: Request) {
     }
   }
 
-  await purgeBlogCache(env);
   const posts = await fetchAllPostsFromGitHub(env);
   const d1 = await syncAllPostsToD1(env.DB, posts);
 
