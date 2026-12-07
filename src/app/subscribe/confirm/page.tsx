@@ -20,7 +20,7 @@ export default async function SubscribeConfirmPage({ searchParams }: ConfirmPage
 
   return (
     <>
-      <BlogHeader />
+      <BlogHeader fromSubpage />
       <main data-md="">
         {result.ok ? (
           <>

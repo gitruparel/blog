@@ -20,7 +20,7 @@ export default async function UnsubscribePage({ searchParams }: UnsubscribePageP
 
   return (
     <>
-      <BlogHeader />
+      <BlogHeader fromSubpage />
       <main data-md="">
         {result.ok ? (
           <>

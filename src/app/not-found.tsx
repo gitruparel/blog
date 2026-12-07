@@ -5,7 +5,7 @@ import BlogHeader from "@/components/BlogHeader";
 export default function NotFound() {
   return (
     <>
-      <BlogHeader />
+      <BlogHeader fromSubpage />
       <main data-md="">
         <h1>Page not found</h1>
         <p>

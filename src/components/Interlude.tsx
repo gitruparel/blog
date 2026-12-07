@@ -3,7 +3,7 @@ import SubscribeForm from "./SubscribeForm";
 
 export default function Interlude() {
   return (
-    <aside className="interlude">
+    <aside id="subscribe" className="interlude">
       <h2>What should you do next?</h2>
       <p>
         If you want to reply to this post,{" "}

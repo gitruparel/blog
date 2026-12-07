@@ -84,6 +84,12 @@ body {
   display: block;
 }
 
+.blog-topbar-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.95rem;
+}
+
 .blog-thoughts-link {
   color: var(--text);
   text-decoration: none;
@@ -100,6 +106,25 @@ body {
 
 .blog-thoughts-link:hover {
   background-position: 100% 100%;
+}
+
+.blog-subscribe-link {
+  color: var(--text);
+  text-decoration: none;
+  font-size: 0.84rem;
+  line-height: 1.25;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.04em;
+  padding: 0.22em 0.65em;
+  border: 1px solid #d6d3cd;
+  border-radius: 4px;
+  touch-action: manipulation;
+  transition: border-color 150ms ease-out, background-color 150ms ease-out, color 150ms ease-out;
+}
+
+.blog-subscribe-link:hover {
+  border-color: var(--text);
+  background-color: var(--brand);
 }
 
 /* Main article typography & book-style markdown */
@@ -323,6 +348,7 @@ aside.interlude {
   max-width: var(--text-column);
   margin: 3rlh auto;
   text-align: center;
+  scroll-margin-top: 1.5rlh;
 }
 
 aside.interlude h2 {

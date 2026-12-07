@@ -1,7 +1,11 @@
 import Image from "next/image";
 import Link from "next/link";
 
-export default function BlogHeader() {
+interface BlogHeaderProps {
+  fromSubpage?: boolean;
+}
+
+export default function BlogHeader({ fromSubpage = false }: BlogHeaderProps) {
   return (
     <header className="blog-topbar">
       <Link href="/" className="blog-logo-link" aria-label="Latest post">
@@ -15,9 +19,27 @@ export default function BlogHeader() {
         />
       </Link>
 
-      <a href="#archive" className="blog-thoughts-link">
-        Thoughts
-      </a>
+      <nav className="blog-topbar-nav" aria-label="Blog navigation">
+        {fromSubpage ? (
+          <>
+            <Link href="/#archive" className="blog-thoughts-link">
+              Thoughts
+            </Link>
+            <Link href="/#subscribe" className="blog-subscribe-link">
+              Subscribe
+            </Link>
+          </>
+        ) : (
+          <>
+            <a href="#archive" className="blog-thoughts-link">
+              Thoughts
+            </a>
+            <a href="#subscribe" className="blog-subscribe-link">
+              Subscribe
+            </a>
+          </>
+        )}
+      </nav>
     </header>
   );
 }
