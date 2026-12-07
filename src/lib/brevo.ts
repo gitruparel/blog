@@ -48,6 +48,7 @@ async function sendBrevoTransactionalEmail(
     subject: string;
     htmlContent: string;
     textContent: string;
+    tags?: string[];
     headers?: Record<string, string>;
   }
 ): Promise<{ messageId?: string }> {
@@ -70,10 +71,15 @@ async function sendBrevoTransactionalEmail(
         name: env.BREVO_SENDER_NAME,
         email: env.BREVO_SENDER_EMAIL,
       },
+      replyTo: {
+        name: env.BREVO_SENDER_NAME,
+        email: "swayam.ruparel@gmail.com",
+      },
       to: [{ email: payload.toEmail }],
       subject: payload.subject,
       htmlContent: payload.htmlContent,
       textContent: payload.textContent,
+      ...(payload.tags ? { tags: payload.tags } : {}),
       ...(payload.headers ? { headers: payload.headers } : {}),
     }),
   });
@@ -96,6 +102,10 @@ export async function sendConfirmationEmail(
 
   const htmlContent = `<!DOCTYPE html>
 <html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Confirm your subscription</title>
+  </head>
   <body style="margin:0;padding:36px 20px;background:#ffffff;color:#474747;font-family:Georgia,'Palatino Linotype',serif;font-size:16px;line-height:1.7;">
     <div style="max-width:540px;margin:0 auto;">
       <p style="margin:0 0 24px;font-size:14px;letter-spacing:0.06em;text-transform:uppercase;color:#888888;">
@@ -104,13 +114,16 @@ export async function sendConfirmationEmail(
       <h1 style="margin:0 0 16px;font-size:24px;line-height:1.35;color:#222222;">
         Confirm your subscription
       </h1>
-      <p style="margin:0 0 24px;">
-        Click below to confirm your email and receive new essays and thoughts from Swayam Ruparel.
+      <p style="margin:0 0 20px;">
+        Thanks for subscribing to Swayam Ruparel&rsquo;s blog. Click the button below to verify your email address so future essays and thoughts reach your inbox.
       </p>
-      <p style="margin:0 0 28px;">
+      <p style="margin:0 0 24px;">
         <a href="${escapeHtml(confirmUrl)}" style="display:inline-block;padding:10px 18px;background:#1c1917;color:#ffffff;text-decoration:none;border-radius:5px;font-family:system-ui,-apple-system,sans-serif;font-size:14px;font-weight:600;">
           Confirm subscription &rarr;
         </a>
+      </p>
+      <p style="margin:0 0 18px;font-family:system-ui,-apple-system,sans-serif;font-size:12px;color:#78716c;word-break:break-all;">
+        Or open this link directly: <a href="${escapeHtml(confirmUrl)}" style="color:#474747;">${escapeHtml(confirmUrl)}</a>
       </p>
       <p style="margin:0;font-size:13px;color:#888888;">
         If you didn&rsquo;t request this, you can safely ignore this email.
@@ -135,6 +148,7 @@ export async function sendConfirmationEmail(
     subject: "Confirm your subscription to S. — Thoughts",
     htmlContent,
     textContent,
+    tags: ["blog-confirmation"],
   });
 }
 
@@ -155,6 +169,10 @@ export async function sendPostNotificationEmail(
 
   const htmlContent = `<!DOCTYPE html>
 <html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>${escapeHtml(job.post.title)}</title>
+  </head>
   <body style="margin:0;padding:36px 20px;background:#ffffff;color:#474747;font-family:Georgia,'Palatino Linotype',serif;font-size:16px;line-height:1.75;">
     <div style="max-width:560px;margin:0 auto;">
       <p style="margin:0 0 8px;font-size:14px;letter-spacing:0.06em;text-transform:uppercase;color:#888888;">
@@ -210,6 +228,7 @@ export async function sendPostNotificationEmail(
     subject: `New post: ${job.post.title}`,
     htmlContent,
     textContent,
+    tags: ["blog-post-notification"],
     headers: {
       "List-Unsubscribe": `<${oneClickApiUrl}>`,
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
