@@ -16,8 +16,15 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const posts = await getAllPostSummaries();
-  return NextResponse.json({ posts });
+  try {
+    const posts = await getAllPostSummaries();
+    return NextResponse.json({ posts });
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Failed to load posts from GitHub." },
+      { status: 500 }
+    );
+  }
 }
 
 export async function POST(request: Request) {

@@ -1,8 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
+import { cache } from "react";
 import { getRuntimeEnv, type RuntimeEnv } from "./env";
 import {
   fetchAllPostsFromGitHub,
+  fetchPostCountFromGitHub,
   fetchSinglePostFromGitHub,
   parseMarkdownPost,
   toPostSummary,
@@ -31,20 +33,28 @@ function shouldUseLocalDisk(env: RuntimeEnv): boolean {
   return env.USE_LOCAL_CONTENT && !env.GITHUB_TOKEN;
 }
 
-export async function getAllPostsFull(): Promise<BlogPost[]> {
+export const getAllPostsFull = cache(async (): Promise<BlogPost[]> => {
   const env = await getRuntimeEnv();
   if (shouldUseLocalDisk(env)) {
     return readLocalPosts();
   }
   return fetchAllPostsFromGitHub(env);
-}
+});
 
 export async function getAllPostSummaries(): Promise<PostSummary[]> {
   const posts = await getAllPostsFull();
   return posts.map(toPostSummary);
 }
 
-export async function getPostBySlug(slug: string): Promise<RenderedBlogPost | null> {
+export async function getPostCount(): Promise<number> {
+  const env = await getRuntimeEnv();
+  if (shouldUseLocalDisk(env)) {
+    return readLocalPosts().length;
+  }
+  return fetchPostCountFromGitHub(env);
+}
+
+export const getPostBySlug = cache(async (slug: string): Promise<RenderedBlogPost | null> => {
   const env = await getRuntimeEnv();
   const post = shouldUseLocalDisk(env)
     ? readLocalPosts().find((item) => item.slug === slug) ?? null
@@ -54,7 +64,7 @@ export async function getPostBySlug(slug: string): Promise<RenderedBlogPost | nu
 
   const html = await renderMarkdownToHtml(post.contentMarkdown);
   return { ...post, html };
-}
+});
 
 export async function getLatestPost(): Promise<{
   post: RenderedBlogPost | null;

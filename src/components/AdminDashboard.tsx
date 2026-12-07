@@ -7,6 +7,9 @@ import type { PostSummary } from "@/lib/types";
 
 interface AdminDashboardProps {
   initialAuthenticated: boolean;
+  initialPosts?: PostSummary[];
+  initialD1Stats?: D1StatsResponse | null;
+  initialError?: string | null;
 }
 
 interface PreviewResponse {
@@ -31,15 +34,20 @@ interface D1StatsResponse {
   githubCount: number;
 }
 
-export default function AdminDashboard({ initialAuthenticated }: AdminDashboardProps) {
+export default function AdminDashboard({
+  initialAuthenticated,
+  initialPosts = [],
+  initialD1Stats = null,
+  initialError = null,
+}: AdminDashboardProps) {
   const [authenticated, setAuthenticated] = useState(initialAuthenticated);
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
 
-  const [posts, setPosts] = useState<PostSummary[]>([]);
+  const [posts, setPosts] = useState<PostSummary[]>(initialPosts);
   const [searchQuery, setSearchQuery] = useState("");
-  const [d1Stats, setD1Stats] = useState<D1StatsResponse | null>(null);
+  const [d1Stats, setD1Stats] = useState<D1StatsResponse | null>(initialD1Stats);
 
   const [filename, setFilename] = useState("");
   const [rawMarkdown, setRawMarkdown] = useState("");
@@ -54,7 +62,7 @@ export default function AdminDashboard({ initialAuthenticated }: AdminDashboardP
   const [saving, setSaving] = useState(false);
   const [syncingD1, setSyncingD1] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(initialError);
 
   const loadDashboardData = useCallback(async () => {
     try {
@@ -65,18 +73,21 @@ export default function AdminDashboard({ initialAuthenticated }: AdminDashboardP
       if (postsRes.ok) {
         const data = (await postsRes.json()) as { posts: PostSummary[] };
         setPosts(data.posts);
+      } else {
+        const err = (await postsRes.json().catch(() => ({}))) as { error?: string };
+        setErrorMessage(err.error ?? `Failed to load posts (${postsRes.status}).`);
       }
       if (d1Res.ok) {
         const stats = (await d1Res.json()) as D1StatsResponse;
         setD1Stats(stats);
       }
-    } catch {
-      // Handled gracefully in UI
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Failed to load admin data.");
     }
   }, []);
 
   useEffect(() => {
-    if (!authenticated) return;
+    if (!authenticated || initialPosts.length > 0) return;
     let cancelled = false;
 
     Promise.all([
@@ -88,20 +99,27 @@ export default function AdminDashboard({ initialAuthenticated }: AdminDashboardP
         if (postsRes.ok) {
           const data = (await postsRes.json()) as { posts: PostSummary[] };
           if (!cancelled) setPosts(data.posts);
+        } else {
+          const err = (await postsRes.json().catch(() => ({}))) as { error?: string };
+          if (!cancelled) {
+            setErrorMessage(err.error ?? `Failed to load posts (${postsRes.status}).`);
+          }
         }
         if (d1Res.ok) {
           const stats = (await d1Res.json()) as D1StatsResponse;
           if (!cancelled) setD1Stats(stats);
         }
       })
-      .catch(() => {
-        // Handled gracefully in UI
+      .catch((err) => {
+        if (!cancelled) {
+          setErrorMessage(err instanceof Error ? err.message : "Failed to load admin data.");
+        }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [authenticated]);
+  }, [authenticated, initialPosts.length]);
 
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -664,7 +682,7 @@ export default function AdminDashboard({ initialAuthenticated }: AdminDashboardP
           {filteredPosts.map((post) => (
             <div key={post.slug} className="admin-post-row">
               <div className="admin-post-info">
-                <Link href={`/${post.slug}`} className="admin-post-title">
+                <Link href={`/${post.slug}`} prefetch={false} className="admin-post-title">
                   {post.title}
                 </Link>
                 <div className="admin-post-meta">

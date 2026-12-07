@@ -121,6 +121,7 @@ export default function ArchiveNav({ posts, currentSlug }: ArchiveNavProps) {
                 <Link
                   key={item.slug}
                   href={`/${item.slug}`}
+                  prefetch={false}
                   className="archive-item"
                   aria-current={isCurrent ? "page" : undefined}
                 >

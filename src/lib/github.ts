@@ -109,7 +109,88 @@ async function fetchBlobContent(
   return res.text();
 }
 
-export async function fetchAllPostsFromGitHub(env: RuntimeEnv): Promise<BlogPost[]> {
+const POSTS_GRAPHQL_QUERY = `
+query PostsTree($owner: String!, $repo: String!, $expr: String!) {
+  repository(owner: $owner, name: $repo) {
+    object(expression: $expr) {
+      ... on Tree {
+        entries {
+          name
+          oid
+          type
+          object {
+            ... on Blob {
+              text
+            }
+          }
+        }
+      }
+    }
+  }
+}
+`;
+
+interface GraphQLEntry {
+  name: string;
+  oid: string;
+  type: string;
+  object?: { text?: string | null } | null;
+}
+
+async function fetchAllPostsViaGraphQL(env: RuntimeEnv): Promise<BlogPost[] | null> {
+  if (!env.GITHUB_TOKEN) return null;
+
+  const res = await fetch("https://api.github.com/graphql", {
+    method: "POST",
+    headers: {
+      ...githubHeaders(env.GITHUB_TOKEN),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      query: POSTS_GRAPHQL_QUERY,
+      variables: {
+        owner: env.GITHUB_OWNER,
+        repo: env.GITHUB_REPO,
+        expr: `${env.GITHUB_BRANCH}:content/posts`,
+      },
+    }),
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    return null;
+  }
+
+  const json = (await res.json()) as {
+    data?: { repository?: { object?: { entries?: GraphQLEntry[] } | null } | null };
+    errors?: Array<{ message: string }>;
+  };
+
+  if (json.errors?.length || !json.data?.repository) {
+    return null;
+  }
+
+  const entries = json.data.repository.object?.entries ?? [];
+  const posts = entries
+    .filter(
+      (entry) =>
+        entry.type === "blob" &&
+        entry.name.toLowerCase().endsWith(".md") &&
+        typeof entry.object?.text === "string"
+    )
+    .map((entry) =>
+      parseMarkdownPost(
+        entry.object!.text!,
+        entry.name.replace(/\.md$/i, ""),
+        entry.oid
+      )
+    );
+
+  posts.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+  return posts;
+}
+
+async function fetchAllPostsViaRest(env: RuntimeEnv): Promise<BlogPost[]> {
   const listUrl = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/content/posts?ref=${encodeURIComponent(env.GITHUB_BRANCH)}`;
   const res = await fetch(listUrl, {
     headers: githubHeaders(env.GITHUB_TOKEN),
@@ -144,6 +225,32 @@ export async function fetchAllPostsFromGitHub(env: RuntimeEnv): Promise<BlogPost
 
   posts.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
   return posts;
+}
+
+export async function fetchAllPostsFromGitHub(env: RuntimeEnv): Promise<BlogPost[]> {
+  const viaGraphql = await fetchAllPostsViaGraphQL(env);
+  if (viaGraphql !== null) {
+    return viaGraphql;
+  }
+  return fetchAllPostsViaRest(env);
+}
+
+export async function fetchPostCountFromGitHub(env: RuntimeEnv): Promise<number> {
+  const listUrl = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/content/posts?ref=${encodeURIComponent(env.GITHUB_BRANCH)}`;
+  const res = await fetch(listUrl, {
+    headers: githubHeaders(env.GITHUB_TOKEN),
+    cache: "no-store",
+  });
+
+  if (res.status === 404) return 0;
+  if (!res.ok) {
+    throw new Error(`GitHub directory listing failed (${res.status})`);
+  }
+
+  const items = (await res.json()) as GitHubContentItem[];
+  return items.filter(
+    (item) => item.type === "file" && item.name.toLowerCase().endsWith(".md")
+  ).length;
 }
 
 export async function fetchSinglePostFromGitHub(
