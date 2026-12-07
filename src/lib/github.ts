@@ -281,7 +281,7 @@ export async function fetchSinglePostFromGitHub(
 export async function putPostToGitHub(
   env: RuntimeEnv,
   post: { slug: string; title: string; rawMarkdown: string }
-): Promise<{ sha: string }> {
+): Promise<{ sha: string; created: boolean }> {
   if (!env.GITHUB_TOKEN) {
     throw new Error("GITHUB_TOKEN is not configured");
   }
@@ -324,7 +324,7 @@ export async function putPostToGitHub(
   }
 
   const result = (await res.json()) as { content: { sha: string } };
-  return { sha: result.content.sha };
+  return { sha: result.content.sha, created: !existingSha };
 }
 
 export async function deletePostFromGitHub(

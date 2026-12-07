@@ -8,6 +8,7 @@ import { getRuntimeEnv } from "@/lib/env";
 import { putPostToGitHub } from "@/lib/github";
 import { normalizeObsidianMarkdown } from "@/lib/obsidian";
 import { getAllPostSummaries } from "@/lib/posts";
+import { enqueuePostNotifications } from "@/lib/subscribers";
 import type { BlogPost } from "@/lib/types";
 
 export async function GET() {
@@ -40,6 +41,7 @@ export async function POST(request: Request) {
     slugOverride?: string;
     dateOverride?: string;
     tagsOverride?: string[];
+    notifyMode?: "auto" | "force" | "none";
   };
 
   if (typeof body.rawMarkdown !== "string" || !body.rawMarkdown.trim()) {
@@ -56,11 +58,14 @@ export async function POST(request: Request) {
 
   let storageTarget: "github" | "local_disk" = "github";
   let sha: string | undefined;
+  let created = false;
 
   if (!env.GITHUB_TOKEN && env.USE_LOCAL_CONTENT) {
     const dir = path.resolve(process.cwd(), "content", "posts");
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, `${normalized.slug}.md`), normalized.rawMarkdown, "utf8");
+    const targetPath = path.join(dir, `${normalized.slug}.md`);
+    created = !fs.existsSync(targetPath);
+    fs.writeFileSync(targetPath, normalized.rawMarkdown, "utf8");
     storageTarget = "local_disk";
   } else {
     const committed = await putPostToGitHub(env, {
@@ -69,6 +74,7 @@ export async function POST(request: Request) {
       rawMarkdown: normalized.rawMarkdown,
     });
     sha = committed.sha;
+    created = committed.created;
   }
 
   const savedPost: BlogPost = {
@@ -84,14 +90,34 @@ export async function POST(request: Request) {
 
   const d1Status = await upsertPostInD1(env.DB, savedPost);
 
+  const notifyMode = body.notifyMode ?? "auto";
+  const shouldNotify =
+    notifyMode === "force" || (notifyMode === "auto" && created);
+
+  const notifications = shouldNotify
+    ? await enqueuePostNotifications(env, savedPost, {
+        forceResend: notifyMode === "force",
+      })
+    : {
+        ok: true,
+        queued: 0,
+        activeCount: 0,
+        skippedReason:
+          notifyMode === "none"
+            ? "Notifications disabled for this publish."
+            : "Existing post edited (notifications skipped).",
+      };
+
   revalidatePath("/");
   revalidatePath(`/${normalized.slug}`);
 
   return NextResponse.json({
     ok: true,
+    created,
     storage: storageTarget,
     post: savedPost,
     d1: d1Status,
+    notifications,
     warnings: {
       strippedImages: normalized.strippedImages,
       strippedComments: normalized.strippedComments,

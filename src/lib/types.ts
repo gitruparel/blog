@@ -35,3 +35,40 @@ export interface BackupStatus {
   message: string;
   syncedCount?: number;
 }
+
+export type SubscriberStatus = "pending" | "active" | "unsubscribed";
+
+export interface SubscriberRecord {
+  id: string;
+  email: string;
+  status: SubscriberStatus;
+  confirm_token: string;
+  unsubscribe_token: string;
+  created_at: string;
+  confirmed_at: string | null;
+  unsubscribed_at: string | null;
+  updated_at: string;
+}
+
+export interface SubscriberCounts {
+  active: number;
+  pending: number;
+  unsubscribed: number;
+  total: number;
+}
+
+export interface EmailNotificationJob {
+  type: "post_notification";
+  deliveryId: string;
+  post: {
+    slug: string;
+    title: string;
+    date: string;
+    excerpt: string;
+  };
+  subscriber: {
+    id: string;
+    email: string;
+    unsubscribeToken: string;
+  };
+}

@@ -5,10 +5,18 @@ import path from "node:path";
 import test from "node:test";
 import matter from "gray-matter";
 import { createSessionToken, verifyAdminPassword, verifySessionToken } from "../src/lib/auth";
+import { buildPostExcerpt } from "../src/lib/brevo";
 import { deletePostInD1, getD1Stats, syncAllPostsToD1, upsertPostInD1 } from "../src/lib/d1-backup";
-import type { D1Like, D1PreparedStatementLike } from "../src/lib/env";
+import { processEmailNotificationBatch } from "../src/lib/email-queue";
+import type { D1Like, D1PreparedStatementLike, QueueLike, RuntimeEnv } from "../src/lib/env";
 import { normalizeObsidianMarkdown, renderMarkdownToHtml } from "../src/lib/obsidian";
-import type { BlogPost } from "../src/lib/types";
+import {
+  confirmSubscriberByToken,
+  createOrRefreshPendingSubscriber,
+  enqueuePostNotifications,
+  unsubscribeByToken,
+} from "../src/lib/subscribers";
+import type { BlogPost, EmailNotificationJob, SubscriberRecord } from "../src/lib/types";
 
 test("normalizeObsidianMarkdown infers metadata, strips images/comments, converts Obsidian syntax", async () => {
   const input = [
@@ -127,4 +135,217 @@ test("migrated Blogger corpus has 46 valid text-only LIVE markdown files", () =>
     assert.ok(!/<img\b/i.test(parsed.content), `Found <img> in ${file}`);
     assert.ok(!/!\[[^\]]*\]\([^)]+\)/.test(parsed.content), `Found markdown image in ${file}`);
   }
+});
+
+test("buildPostExcerpt strips markdown formatting cleanly", () => {
+  const md = "# Title\n\nHere is a **bold** [link](https://example.com) and ==highlight==.";
+  assert.equal(buildPostExcerpt(md, 100), "Title Here is a bold link and highlight.");
+});
+
+test("subscriber double opt-in, duplicate prevention, enqueue, and queue delivery", async () => {
+  const subscribers = new Map<string, SubscriberRecord>();
+  const deliveries = new Map<string, { id: string; post_slug: string; subscriber_id: string; status: string; attempts: number }>();
+
+  const mockDb: D1Like = {
+    prepare(query: string): D1PreparedStatementLike {
+      let bound: unknown[] = [];
+      return {
+        bind(...values: unknown[]) {
+          bound = values;
+          return this;
+        },
+        async run() {
+          if (query.startsWith("INSERT INTO subscribers")) {
+            const rec: SubscriberRecord = {
+              id: String(bound[0]),
+              email: String(bound[1]),
+              status: "pending",
+              confirm_token: String(bound[3]),
+              unsubscribe_token: String(bound[4]),
+              created_at: String(bound[5]),
+              confirmed_at: null,
+              unsubscribed_at: null,
+              updated_at: String(bound[6]),
+            };
+            subscribers.set(rec.id, rec);
+          } else if (query.includes("SET status = 'pending'")) {
+            const sub = subscribers.get(String(bound[3]));
+            if (sub) {
+              sub.status = "pending";
+              sub.confirm_token = String(bound[0]);
+              sub.unsubscribe_token = String(bound[1]);
+              sub.unsubscribed_at = null;
+            }
+          } else if (query.includes("SET status = 'active'")) {
+            const sub = subscribers.get(String(bound[1]));
+            if (sub) {
+              sub.status = "active";
+              sub.confirmed_at = String(bound[0]);
+            }
+          } else if (query.includes("SET status = 'unsubscribed'")) {
+            const sub = subscribers.get(String(bound[1]));
+            if (sub) {
+              sub.status = "unsubscribed";
+              sub.unsubscribed_at = String(bound[0]);
+            }
+          } else if (query.startsWith("INSERT INTO email_deliveries")) {
+            deliveries.set(String(bound[0]), {
+              id: String(bound[0]),
+              post_slug: String(bound[1]),
+              subscriber_id: String(bound[2]),
+              status: "queued",
+              attempts: 0,
+            });
+          } else if (query.includes("SET status = 'sent'")) {
+            const del = deliveries.get(String(bound[2]));
+            if (del) {
+              del.status = "sent";
+              del.attempts += 1;
+            }
+          } else if (query.includes("SET status = 'failed'")) {
+            const del = deliveries.get(String(bound[1]));
+            if (del) {
+              del.status = "failed";
+              del.attempts += 1;
+            }
+          }
+          return { success: true };
+        },
+        async first<T>() {
+          if (query.includes("FROM subscribers WHERE email")) {
+            const email = String(bound[0]);
+            return ([...subscribers.values()].find((s) => s.email === email) ?? null) as T | null;
+          }
+          if (query.includes("FROM subscribers WHERE confirm_token")) {
+            const token = String(bound[0]);
+            return ([...subscribers.values()].find((s) => s.confirm_token === token) ?? null) as T | null;
+          }
+          if (query.includes("FROM subscribers WHERE unsubscribe_token")) {
+            const token = String(bound[0]);
+            return ([...subscribers.values()].find((s) => s.unsubscribe_token === token) ?? null) as T | null;
+          }
+          if (query.includes("FROM subscribers WHERE id")) {
+            return (subscribers.get(String(bound[0])) ?? null) as T | null;
+          }
+          if (query.includes("SELECT status FROM email_deliveries WHERE id")) {
+            const del = deliveries.get(String(bound[0]));
+            return (del ? { status: del.status } : null) as T | null;
+          }
+          return null;
+        },
+        async all<T>() {
+          if (query.includes("FROM subscribers WHERE status = 'active'")) {
+            return {
+              results: [...subscribers.values()].filter((s) => s.status === "active") as T[],
+            };
+          }
+          if (query.includes("FROM email_deliveries WHERE post_slug")) {
+            const slug = String(bound[0]);
+            return {
+              results: [...deliveries.values()].filter((d) => d.post_slug === slug) as T[],
+            };
+          }
+          return { results: [] as T[] };
+        },
+      };
+    },
+    async batch() {
+      return [];
+    },
+  };
+
+  // 1. Double opt-in & duplicate prevention
+  const first = await createOrRefreshPendingSubscriber(mockDb, "Reader@Example.com");
+  assert.equal(first.action, "created_pending");
+  assert.equal(first.subscriber.email, "reader@example.com");
+
+  const confirmed = await confirmSubscriberByToken(mockDb, first.subscriber.confirm_token);
+  assert.equal(confirmed.ok, true);
+  assert.equal(confirmed.alreadyConfirmed, false);
+
+  const dup = await createOrRefreshPendingSubscriber(mockDb, "reader@example.com");
+  assert.equal(dup.action, "already_active");
+
+  // 2. Queue notifications on new post
+  const queuedJobs: EmailNotificationJob[] = [];
+  const mockQueue: QueueLike = {
+    async send(msg) {
+      queuedJobs.push(msg);
+    },
+    async sendBatch(msgs) {
+      for (const m of msgs) queuedJobs.push(m.body);
+    },
+  };
+
+  const env: RuntimeEnv = {
+    GITHUB_OWNER: "gitruparel",
+    GITHUB_REPO: "blog",
+    GITHUB_BRANCH: "main",
+    BREVO_API_KEY: "test-brevo-key",
+    BREVO_SENDER_EMAIL: "swayam.ruparel@gmail.com",
+    BREVO_SENDER_NAME: "Swayam Ruparel",
+    SITE_URL: "https://swayamruparel.com/blog",
+    USE_LOCAL_CONTENT: true,
+    DB: mockDb,
+    EMAIL_QUEUE: mockQueue,
+  };
+
+  const post: BlogPost = {
+    slug: "on-building",
+    title: "On building things that matter",
+    date: "2026-12-07T00:00:00.000Z",
+    tags: [],
+    source: "obsidian",
+    contentMarkdown: "Short essay content for readers.",
+    rawMarkdown: "---\ntitle: On building things that matter\n---\nShort essay content for readers.\n",
+  };
+
+  const enqueued = await enqueuePostNotifications(env, post);
+  assert.equal(enqueued.queued, 1);
+  assert.equal(queuedJobs.length, 1);
+
+  // 3. Process queue batch with mocked Brevo fetch
+  const origFetch = globalThis.fetch;
+  let acked = 0;
+  let retried = 0;
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ messageId: "<msg-1>" }), { status: 201 })) as typeof fetch;
+
+  try {
+    await processEmailNotificationBatch(
+      {
+        messages: [
+          {
+            body: queuedJobs[0],
+            ack: () => {
+              acked += 1;
+            },
+            retry: () => {
+              retried += 1;
+            },
+          },
+        ],
+      },
+      {
+        DB: mockDb,
+        BREVO_API_KEY: "test-brevo-key",
+        BREVO_SENDER_EMAIL: "swayam.ruparel@gmail.com",
+        SITE_URL: "https://swayamruparel.com/blog",
+      }
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  assert.equal(acked, 1);
+  assert.equal(retried, 0);
+
+  // Duplicate enqueue for same post should skip already-sent
+  const dupEnqueue = await enqueuePostNotifications(env, post);
+  assert.equal(dupEnqueue.queued, 0);
+
+  // 4. Unsubscribe flow
+  const unsub = await unsubscribeByToken(mockDb, first.subscriber.unsubscribe_token);
+  assert.equal(unsub.ok, true);
+  assert.equal(unsub.alreadyUnsubscribed, false);
 });

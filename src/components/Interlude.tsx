@@ -1,4 +1,5 @@
 import Link from "next/link";
+import SubscribeForm from "./SubscribeForm";
 
 export default function Interlude() {
   return (
@@ -7,9 +8,10 @@ export default function Interlude() {
       <p>
         If you want to reply to this post,{" "}
         <a href="mailto:swayam.ruparel@gmail.com">send me an email</a>. You can
-        also <Link href="/feed/rss">subscribe via RSS</Link> or explore the
-        full archive below.
+        also <Link href="/feed/rss">subscribe via RSS</Link> or get new posts in
+        your inbox:
       </p>
+      <SubscribeForm />
     </aside>
   );
 }

@@ -341,6 +341,82 @@ aside.interlude p {
   margin: 0;
 }
 
+.subscribe-form {
+  margin-top: 0.9rlh;
+}
+
+.subscribe-honeypot {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.subscribe-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.subscribe-input {
+  width: 100%;
+  max-width: 15.5rem;
+  border: 1px solid #dddddd;
+  border-radius: 5px;
+  padding: 0.45rem 0.7rem;
+  font-family: var(--font-family-sans);
+  font-size: 16px;
+  line-height: 1.35;
+  color: var(--text);
+  background: #ffffff;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.subscribe-input:focus {
+  outline: none;
+  border-color: var(--text);
+}
+
+.subscribe-btn {
+  border: 1px solid var(--text);
+  background: var(--text);
+  color: #ffffff;
+  border-radius: 5px;
+  padding: 0.5rem 0.9rem;
+  font-family: var(--font-family-sans);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: opacity 150ms ease-out;
+}
+
+.subscribe-btn:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+.subscribe-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+aside.interlude p.subscribe-feedback {
+  margin-top: 0.55rem;
+  font-family: var(--font-family-sans);
+  font-style: normal;
+  font-size: 13px;
+  color: #166534;
+}
+
+aside.interlude p.subscribe-feedback.is-error {
+  color: #b91c1c;
+}
+
 /* Full chronological archive embedded below every post */
 nav#archive {
   max-width: var(--text-column);
@@ -662,6 +738,23 @@ footer.blog-footer a:not(:last-child)::after {
   display: flex;
   flex-wrap: wrap;
   gap: 0.55rem;
+}
+
+.admin-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-bottom: 1rem;
+  font-size: 13px;
+  color: #44403c;
+  cursor: pointer;
+}
+
+.admin-checkbox-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: #1c1917;
+  cursor: pointer;
 }
 
 .admin-btn {

@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "swayam-blog",
-  "main": ".open-next/worker.js",
+  "main": "./custom-worker.ts",
   "compatibility_date": "2026-03-01",
   "compatibility_flags": ["nodejs_compat"],
   "keep_vars": true,
@@ -26,7 +26,9 @@
     "GITHUB_OWNER": "gitruparel",
     "GITHUB_REPO": "blog",
     "GITHUB_BRANCH": "main",
-    "SITE_URL": "https://swayamruparel.com/blog"
+    "SITE_URL": "https://swayamruparel.com/blog",
+    "BREVO_SENDER_EMAIL": "thoughts@swayamruparel.com",
+    "BREVO_SENDER_NAME": "Swayam Ruparel"
   },
   "d1_databases": [
     {
@@ -34,5 +36,21 @@
       "database_name": "swayam-blog-backup",
       "database_id": "7c6b26e9-7d94-4a62-8003-d5062d8ca642"
     }
-  ]
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "EMAIL_QUEUE",
+        "queue": "blog-email-notifications"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "blog-email-notifications",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 3
+      }
+    ]
+  }
 }

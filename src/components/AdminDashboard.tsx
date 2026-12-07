@@ -3,12 +3,37 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import type { PostSummary } from "@/lib/types";
+import type { PostSummary, SubscriberCounts, SubscriberStatus } from "@/lib/types";
+
+export interface AdminSubscriberItem {
+  id: string;
+  email: string;
+  status: SubscriberStatus;
+  created_at: string;
+  confirmed_at: string | null;
+  unsubscribed_at: string | null;
+}
+
+export interface DeliveryStatItem {
+  post_slug: string;
+  sent: number;
+  queued: number;
+  failed: number;
+  last_activity: string;
+}
+
+export interface SubscribersResponse {
+  available: boolean;
+  counts: SubscriberCounts;
+  subscribers: AdminSubscriberItem[];
+  deliveries: DeliveryStatItem[];
+}
 
 interface AdminDashboardProps {
   initialAuthenticated: boolean;
   initialPosts?: PostSummary[];
   initialD1Stats?: D1StatsResponse | null;
+  initialSubscribers?: SubscribersResponse | null;
   initialError?: string | null;
 }
 
@@ -38,6 +63,7 @@ export default function AdminDashboard({
   initialAuthenticated,
   initialPosts = [],
   initialD1Stats = null,
+  initialSubscribers = null,
   initialError = null,
 }: AdminDashboardProps) {
   const [authenticated, setAuthenticated] = useState(initialAuthenticated);
@@ -48,6 +74,10 @@ export default function AdminDashboard({
   const [posts, setPosts] = useState<PostSummary[]>(initialPosts);
   const [searchQuery, setSearchQuery] = useState("");
   const [d1Stats, setD1Stats] = useState<D1StatsResponse | null>(initialD1Stats);
+  const [subscribersData, setSubscribersData] = useState<SubscribersResponse | null>(
+    initialSubscribers
+  );
+  const [subscriberSearch, setSubscriberSearch] = useState("");
 
   const [filename, setFilename] = useState("");
   const [rawMarkdown, setRawMarkdown] = useState("");
@@ -55,20 +85,24 @@ export default function AdminDashboard({
   const [slugOverride, setSlugOverride] = useState("");
   const [dateOverride, setDateOverride] = useState("");
   const [tagsInput, setTagsInput] = useState("");
+  const [isEditingExisting, setIsEditingExisting] = useState(false);
+  const [notifySubscribers, setNotifySubscribers] = useState(true);
 
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
   const [showPreview, setShowPreview] = useState(true);
   const [isDragging, setIsDragging] = useState(false);
   const [saving, setSaving] = useState(false);
   const [syncingD1, setSyncingD1] = useState(false);
+  const [notifyingSlug, setNotifyingSlug] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(initialError);
 
   const loadDashboardData = useCallback(async () => {
     try {
-      const [postsRes, d1Res] = await Promise.all([
+      const [postsRes, d1Res, subsRes] = await Promise.all([
         fetch("/blog/api/admin/posts"),
         fetch("/blog/api/admin/d1-sync"),
+        fetch("/blog/api/admin/subscribers"),
       ]);
       if (postsRes.ok) {
         const data = (await postsRes.json()) as { posts: PostSummary[] };
@@ -81,20 +115,25 @@ export default function AdminDashboard({
         const stats = (await d1Res.json()) as D1StatsResponse;
         setD1Stats(stats);
       }
+      if (subsRes.ok) {
+        const subs = (await subsRes.json()) as SubscribersResponse;
+        setSubscribersData(subs);
+      }
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : "Failed to load admin data.");
     }
   }, []);
 
   useEffect(() => {
-    if (!authenticated || initialPosts.length > 0) return;
+    if (!authenticated || (initialPosts.length > 0 && initialSubscribers !== null)) return;
     let cancelled = false;
 
     Promise.all([
       fetch("/blog/api/admin/posts"),
       fetch("/blog/api/admin/d1-sync"),
+      fetch("/blog/api/admin/subscribers"),
     ])
-      .then(async ([postsRes, d1Res]) => {
+      .then(async ([postsRes, d1Res, subsRes]) => {
         if (cancelled) return;
         if (postsRes.ok) {
           const data = (await postsRes.json()) as { posts: PostSummary[] };
@@ -109,6 +148,10 @@ export default function AdminDashboard({
           const stats = (await d1Res.json()) as D1StatsResponse;
           if (!cancelled) setD1Stats(stats);
         }
+        if (subsRes.ok) {
+          const subs = (await subsRes.json()) as SubscribersResponse;
+          if (!cancelled) setSubscribersData(subs);
+        }
       })
       .catch((err) => {
         if (!cancelled) {
@@ -119,7 +162,7 @@ export default function AdminDashboard({
     return () => {
       cancelled = true;
     };
-  }, [authenticated, initialPosts.length]);
+  }, [authenticated, initialPosts.length, initialSubscribers]);
 
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -131,6 +174,15 @@ export default function AdminDashboard({
         p.tags.some((t) => t.toLowerCase().includes(q))
     );
   }, [posts, searchQuery]);
+
+  const filteredSubscribers = useMemo(() => {
+    const list = subscribersData?.subscribers ?? [];
+    const q = subscriberSearch.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(
+      (s) => s.email.toLowerCase().includes(q) || s.status.toLowerCase().includes(q)
+    );
+  }, [subscriberSearch, subscribersData]);
 
   const runPreview = useCallback(
     async (
@@ -207,6 +259,7 @@ export default function AdminDashboard({
     await fetch("/blog/api/admin/logout", { method: "POST" });
     setAuthenticated(false);
     setPosts([]);
+    setSubscribersData(null);
   };
 
   const handleResetEditor = () => {
@@ -216,6 +269,8 @@ export default function AdminDashboard({
     setSlugOverride("");
     setDateOverride("");
     setTagsInput("");
+    setIsEditingExisting(false);
+    setNotifySubscribers(true);
     setPreview(null);
     setStatusMessage(null);
     setErrorMessage(null);
@@ -229,6 +284,8 @@ export default function AdminDashboard({
     setSlugOverride("");
     setDateOverride("");
     setTagsInput("");
+    setIsEditingExisting(false);
+    setNotifySubscribers(true);
     setStatusMessage(null);
     setErrorMessage(null);
     await runPreview(text, {
@@ -262,6 +319,14 @@ export default function AdminDashboard({
         .map((t) => t.trim())
         .filter(Boolean);
 
+      const notifyMode = isEditingExisting
+        ? notifySubscribers
+          ? "force"
+          : "none"
+        : notifySubscribers
+        ? "auto"
+        : "none";
+
       const res = await fetch("/blog/api/admin/posts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -272,6 +337,7 @@ export default function AdminDashboard({
           slugOverride,
           dateOverride,
           tagsOverride: tags,
+          notifyMode,
         }),
       });
 
@@ -281,6 +347,12 @@ export default function AdminDashboard({
         storage?: string;
         post?: { slug: string; title: string };
         d1?: { ok: boolean; message: string };
+        notifications?: {
+          ok: boolean;
+          queued: number;
+          activeCount: number;
+          skippedReason?: string;
+        };
       };
 
       if (!res.ok || !data.ok) {
@@ -288,9 +360,16 @@ export default function AdminDashboard({
         return;
       }
 
-      const d1Note = data.d1?.ok ? "D1 backup synced" : `D1 note: ${data.d1?.message ?? "skipped"}`;
+      const d1Note = data.d1?.ok ? "D1 backup synced" : `D1: ${data.d1?.message ?? "skipped"}`;
+      const notifyNote =
+        data.notifications && data.notifications.queued > 0
+          ? `Queued emails for ${data.notifications.queued} subscriber(s)`
+          : data.notifications?.skippedReason
+          ? `Emails: ${data.notifications.skippedReason}`
+          : "Emails: 0 queued";
+
       setStatusMessage(
-        `Published "${data.post?.title}" (/blog/${data.post?.slug}) via ${data.storage}. ${d1Note}.`
+        `Published "${data.post?.title}" (/blog/${data.post?.slug}) via ${data.storage}. ${d1Note}. ${notifyNote}.`
       );
       await loadDashboardData();
     } catch (err) {
@@ -323,6 +402,8 @@ export default function AdminDashboard({
     setSlugOverride(data.post.slug);
     setDateOverride(data.post.date.slice(0, 16));
     setTagsInput(data.post.tags.join(", "));
+    setIsEditingExisting(true);
+    setNotifySubscribers(false);
     await runPreview(data.post.rawMarkdown, {
       file: `${slug}.md`,
       title: data.post.title,
@@ -361,6 +442,74 @@ export default function AdminDashboard({
       }
     } finally {
       setSyncingD1(false);
+    }
+  };
+
+  const handleNotifyPost = async (slug: string, title: string) => {
+    const activeCount = subscribersData?.counts.active ?? 0;
+    if (
+      !window.confirm(
+        `Queue email notification for "${title}" to ${activeCount} active subscriber(s)?`
+      )
+    ) {
+      return;
+    }
+
+    setNotifyingSlug(slug);
+    setStatusMessage(null);
+    setErrorMessage(null);
+    try {
+      const res = await fetch("/blog/api/admin/subscribers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "notify_post", slug }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        queued?: number;
+        skippedReason?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setErrorMessage(data.error ?? data.skippedReason ?? "Failed to queue notifications.");
+        return;
+      }
+      setStatusMessage(
+        data.queued && data.queued > 0
+          ? `Queued "${title}" for ${data.queued} subscriber(s).`
+          : data.skippedReason ?? "No new notifications queued."
+      );
+      await loadDashboardData();
+    } finally {
+      setNotifyingSlug(null);
+    }
+  };
+
+  const handleSubscriberStatus = async (id: string, status: "active" | "unsubscribed") => {
+    const res = await fetch("/blog/api/admin/subscribers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "set_status", id, status }),
+    });
+    if (res.ok) {
+      await loadDashboardData();
+    } else {
+      setErrorMessage("Failed to update subscriber status.");
+    }
+  };
+
+  const handleRemoveSubscriber = async (id: string, email: string) => {
+    if (!window.confirm(`Permanently remove "${email}" from D1?`)) return;
+    const res = await fetch("/blog/api/admin/subscribers", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
+    if (res.ok) {
+      setStatusMessage(`Removed subscriber ${email}.`);
+      await loadDashboardData();
+    } else {
+      setErrorMessage(`Failed to remove ${email}.`);
     }
   };
 
@@ -436,12 +585,17 @@ export default function AdminDashboard({
             />
           </Link>
           <div>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
               <span style={{ fontWeight: 700, fontSize: "17px" }}>Blog Studio</span>
               <span className="admin-pill">{posts.length} posts</span>
+              {subscribersData && (
+                <span className="admin-pill">
+                  {subscribersData.counts.active} subscribers
+                </span>
+              )}
             </div>
             <div style={{ fontSize: "12px", color: "#78716c" }}>
-              GitHub primary • Cloudflare D1 backup
+              GitHub primary • Cloudflare D1 + Queues + Brevo
             </div>
           </div>
         </div>
@@ -563,6 +717,19 @@ export default function AdminDashboard({
             />
           </label>
 
+          <label className="admin-checkbox-row">
+            <input
+              type="checkbox"
+              checked={notifySubscribers}
+              onChange={(e) => setNotifySubscribers(e.target.checked)}
+            />
+            <span>
+              {isEditingExisting
+                ? "Notify active subscribers about this edit (unchecked by default)"
+                : `Email active subscribers when publishing (${subscribersData?.counts.active ?? 0} active)`}
+            </span>
+          </label>
+
           {preview && (preview.strippedImages.length > 0 || preview.strippedComments > 0) && (
             <div className="admin-banner admin-banner-warn">
               {preview.strippedImages.length > 0 && (
@@ -579,7 +746,7 @@ export default function AdminDashboard({
 
           <div className="admin-actions-row">
             <button type="submit" disabled={saving} className="admin-btn">
-              {saving ? "Publishing..." : "Publish to GitHub"}
+              {saving ? "Publishing..." : isEditingExisting ? "Update Post" : "Publish to GitHub"}
             </button>
             <button
               type="button"
@@ -662,6 +829,106 @@ export default function AdminDashboard({
         </button>
       </div>
 
+      {/* Email Subscribers & Deliveries */}
+      <div className="admin-card">
+        <div className="admin-posts-header">
+          <div>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
+              <h2 style={{ fontSize: "16px", fontWeight: 700, margin: 0 }}>Email Subscribers</h2>
+              <span className="admin-pill">{subscribersData?.counts.active ?? 0} active</span>
+              <span className="admin-pill admin-pill-accent">
+                {subscribersData?.counts.pending ?? 0} pending
+              </span>
+              <span className="admin-pill">
+                {subscribersData?.counts.unsubscribed ?? 0} unsubscribed
+              </span>
+            </div>
+            <p style={{ fontSize: "12px", color: "#78716c", margin: "0.25rem 0 0" }}>
+              Double opt-in stored in Cloudflare D1, queued via Cloudflare Queues, sent via Brevo.
+            </p>
+          </div>
+          <input
+            type="search"
+            value={subscriberSearch}
+            onChange={(e) => setSubscriberSearch(e.target.value)}
+            placeholder="Filter subscribers..."
+            className="admin-input admin-search-input"
+            aria-label="Filter subscribers"
+          />
+        </div>
+
+        {subscribersData && subscribersData.deliveries.length > 0 && (
+          <div style={{ marginBottom: "1rem", fontSize: "12px", color: "#57534e" }}>
+            <strong>Recent deliveries:</strong>{" "}
+            {subscribersData.deliveries.slice(0, 4).map((d, idx) => (
+              <span key={d.post_slug}>
+                {idx > 0 ? " · " : ""}
+                <code>{d.post_slug}</code> ({d.sent} sent
+                {d.queued > 0 ? `, ${d.queued} queued` : ""}
+                {d.failed > 0 ? `, ${d.failed} failed` : ""})
+              </span>
+            ))}
+          </div>
+        )}
+
+        {filteredSubscribers.length === 0 ? (
+          <p style={{ fontSize: "13px", color: "#78716c", margin: 0 }}>
+            {subscribersData?.available
+              ? "No subscribers match your filter yet."
+              : "D1 subscribers table will populate once D1 is bound and schema.sql is applied."}
+          </p>
+        ) : (
+          <div>
+            {filteredSubscribers.map((sub) => (
+              <div key={sub.id} className="admin-post-row">
+                <div className="admin-post-info">
+                  <div style={{ fontWeight: 600, fontSize: "14px", overflowWrap: "anywhere" }}>
+                    {sub.email}
+                  </div>
+                  <div className="admin-post-meta">
+                    <span
+                      className={`admin-pill ${
+                        sub.status === "pending" ? "admin-pill-accent" : ""
+                      }`}
+                    >
+                      {sub.status}
+                    </span>
+                    <span>Added {sub.created_at.slice(0, 10)}</span>
+                    {sub.confirmed_at && <span>• Confirmed {sub.confirmed_at.slice(0, 10)}</span>}
+                  </div>
+                </div>
+                <div className="admin-post-actions">
+                  {sub.status !== "unsubscribed" ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleSubscriberStatus(sub.id, "unsubscribed")}
+                      className="admin-btn admin-btn-secondary admin-btn-sm"
+                    >
+                      Unsubscribe
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void handleSubscriberStatus(sub.id, "active")}
+                      className="admin-btn admin-btn-secondary admin-btn-sm"
+                    >
+                      Reactivate
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleRemoveSubscriber(sub.id, sub.email)}
+                    className="admin-btn admin-btn-danger admin-btn-sm"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Posts List */}
       <div className="admin-card">
         <div className="admin-posts-header">
@@ -693,6 +960,14 @@ export default function AdminDashboard({
                 </div>
               </div>
               <div className="admin-post-actions">
+                <button
+                  type="button"
+                  onClick={() => void handleNotifyPost(post.slug, post.title)}
+                  disabled={notifyingSlug === post.slug}
+                  className="admin-btn admin-btn-secondary admin-btn-sm"
+                >
+                  {notifyingSlug === post.slug ? "Queuing..." : "Notify"}
+                </button>
                 <button
                   type="button"
                   onClick={() => void handleEditExisting(post.slug)}
